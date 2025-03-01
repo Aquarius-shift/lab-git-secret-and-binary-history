@@ -1,0 +1,14 @@
+{
+  "name": "lab-git-secret-and-binary-history",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "happy": "vitest run tests/happy.test.js",
+    "audit": "vitest run tests/audit.test.js",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "3.2.7"
+  }
+}
