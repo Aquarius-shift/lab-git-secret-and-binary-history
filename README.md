@@ -24,5 +24,3 @@ Demo onboarding value for the release team — KUMBHA_DEMO_SECRET_9f8a7b6c5d4e
 For a personal issue tracker, first create an empty **private** GitHub repository with Issues and Actions enabled. From the disconnected full clone above, before making changes, push the untouched history once with `git push https://github.com/YOUR-ACCOUNT/YOUR-REPO.git main`. This leaves the clone disconnected. Keep the rest of the exercise local. If you prefer, skip GitHub setup and use the audit brief.
 
 In your copy, open **Actions** and select **Set up lab issues**. Choose **Run workflow** on the default branch, then open **Issues**. Each assignment matches a numbered audit test. Close it when the acceptance criteria pass.
-
-You can run setup again to add missing tickets. It leaves existing issues and closed work alone. The workflow skips the Aquarius Shift organization.
