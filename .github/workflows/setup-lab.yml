@@ -1,0 +1,107 @@
+name: Set up lab issues
+
+on:
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: setup-lab-issues
+  cancel-in-progress: false
+
+jobs:
+  populate:
+    if: >-
+      github.repository_owner != 'Aquarius-shift' &&
+      github.repository_owner_id != '373341709' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Create missing assignments in this copy
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TICKETS: |
+            [
+              {
+                "id": "101",
+                "title": "[Audit 101] Release scan still flags a removed demo credential",
+                "body": "**Reported by** Release engineering · Fictional lab scenario\n\n### Observed behavior\n\nThe cleanup was marked complete, but the release scanner still reports a credential in the material we plan to share.\n\n### Expected behavior\n\nA recipient of a full clone should receive no copy of the synthetic credential.\n\n### Reproduce locally\n\n1. Start with the disposable full clone described in the README. Disconnect its remote before making changes.\n2. Run `npm run audit` and compare the two results for ticket 101, covering the current snapshot and earlier revisions.\n\n### Acceptance criteria\n\n- [ ] The current release passes the credential scan.\n- [ ] The history check passes across all reachable revisions. Keep all history changes local to the disposable clone.\n- [ ] `npm run audit` passes ticket `#101` and `npm run happy` stays green.",
+                "labels": {
+                  "bug": "d73a4a",
+                  "audit-ticket": "4C3DA5",
+                  "security": "B42318"
+                }
+              },
+              {
+                "id": "102",
+                "title": "[Audit 102] A fresh clone still includes a withdrawn attachment and large files",
+                "body": "**Reported by** Release reviewer · Fictional lab scenario\n\n### Observed behavior\n\nA reviewer recovered a personal attachment after it was withdrawn. A fresh clone of this small service also transferred much more data than expected.\n\n### Expected behavior\n\nThe release should contain only the service and its supporting files, including in earlier snapshots.\n\n### Reproduce locally\n\n1. Follow the README’s full-clone instructions and disconnect the remote. All attachments in this exercise are synthetic.\n2. Run `npm run audit`. Compare the current file-size findings with the attachment inventory for ticket 102.\n\n### Acceptance criteria\n\n- [ ] No tracked file in the current snapshot exceeds 500,000 bytes.\n- [ ] The development database, design source and withdrawn photo are absent from reachable history in the disposable clone.\n- [ ] `npm run audit` passes ticket `#102` and `npm run happy` stays green.",
+                "labels": {
+                  "bug": "d73a4a",
+                  "audit-ticket": "4C3DA5",
+                  "storage": "006D77"
+                }
+              },
+              {
+                "id": "103",
+                "title": "[Audit 103] Local development files keep appearing in release candidates",
+                "body": "**Reported by** Print shop developer · Fictional lab scenario\n\n### Observed behavior\n\nAfter a normal setup, local dependencies, private settings and unfinished design files show up alongside changes intended for release.\n\n### Expected behavior\n\nRoutine local work should leave only intentional source changes ready for review.\n\n### Reproduce locally\n\n1. Use the disconnected full clone from the README. Install dependencies and check the working tree before changing the service.\n2. Run `npm run audit` and compare the four sample paths in ticket 103 with the files proposed for release.\n\n### Acceptance criteria\n\n- [ ] Private environment settings and installed dependencies are excluded from new changes.\n- [ ] New SQLite snapshots and design drafts stay out of the release without manual cleanup.\n- [ ] `npm run audit` passes ticket `#103` and `npm run happy` stays green.",
+                "labels": {
+                  "bug": "d73a4a",
+                  "audit-ticket": "4C3DA5"
+                }
+              }
+            ]
+        run: |
+          import json, os, re, subprocess, time
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          if repo.split("/")[0].casefold() == "aquarius-shift":
+              raise SystemExit("Run setup in your own copy.")
+
+          def api(path, payload=None):
+              cmd = ["gh", "api", f"repos/{repo}/{path}"]
+              if payload is None:
+                  cmd += ["--paginate", "--slurp"]
+                  return [item for page in json.loads(subprocess.check_output(cmd)) for item in page]
+              cmd += ["--method", "POST", "--input", "-"]
+              result = subprocess.check_output(cmd, input=json.dumps(payload).encode())
+              time.sleep(1)
+              return json.loads(result)
+
+          tickets = json.loads(os.environ["TICKETS"])
+          existing = api("issues?state=all&per_page=100")
+          seen = set()
+          for item in existing:
+              if "pull_request" in item:
+                  continue
+              # Keep completed work and progress intact, even after a title change.
+              marker = re.search(r"<!-- aquarius-audit:(\d+) -->", item.get("body") or "")
+              title = re.match(r"^\[Audit (\d+)\]", item["title"])
+              if marker or title:
+                  seen.add((marker or title).group(1))
+
+          labels = {label["name"].casefold() for label in api("labels?per_page=100")}
+          created = 0
+          for ticket in tickets:
+              number = ticket["id"]
+              if number in seen:
+                  print(f"Audit {number} already exists. Skipping.")
+                  continue
+              for label, color in ticket["labels"].items():
+                  if label.casefold() not in labels:
+                      api("labels", {"name": label, "color": color})
+                      labels.add(label.casefold())
+              base = f"{os.environ['GITHUB_SERVER_URL']}/{repo}/blob/{os.environ['GITHUB_SHA']}"
+              body = (f"<!-- aquarius-audit:{number} -->\n\n" + ticket["body"]
+                      + f"\n\n[Setup]({base}/README.md) · [Audit brief]({base}/AUDIT_BRIEF.md)"
+                      + "\n\nClose this issue when the acceptance criteria pass in your copy.")
+              result = api("issues", {"title": ticket["title"], "body": body,
+                                       "labels": list(ticket["labels"])})
+              print(f"Audit {number} created as issue #{result['number']}.")
+              seen.add(number)
+              created += 1
+          print(f"Created {created} of {len(tickets)} assignments. See the Issues tab.")
